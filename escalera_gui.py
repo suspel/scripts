@@ -855,9 +855,9 @@ class EscaleraApp:
             if not is_valid:
                 self._toggle_key_section()
 
-        # ── Login button (gradient) ──
-        self._login_btn = GradientButton(card, text="L O G I N", command=self._do_login,
-                    color1="#00e5b0", color2="#00c8ff", fg="#000000",
+        # ── Login button ──
+        self._login_btn = HoverButton(card, text="L O G I N", command=self._do_login,
+                    bg=COLORS["accent"], fg="#000000", hover_bg=COLORS["accent_glow"],
                     width=320, height=48, radius=12,
                     font=(FONT_FAMILY, 13, "bold"))
         self._login_btn.pack(pady=(16,0), padx=32)
