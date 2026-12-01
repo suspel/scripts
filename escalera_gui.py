@@ -9,6 +9,7 @@ Run this instead of escalera.py for the desktop experience.
 
 import tkinter as tk
 from tkinter import ttk, messagebox
+import customtkinter as ctk
 import threading, os, sys, json, time, io, queue, re, base64, tempfile
 from datetime import datetime
 
@@ -60,24 +61,25 @@ COLORS = {
     "tie":          "#00d4aa",
 }
 
-FONT_FAMILY = "Segoe UI"
+FONT_FAMILY = "Segoe UI Semibold"
+FONT_FAMILY_LIGHT = "Segoe UI"
 FONTS = {
     "title":    (FONT_FAMILY, 28, "bold"),
-    "subtitle": (FONT_FAMILY, 12, ""),
+    "subtitle": (FONT_FAMILY_LIGHT, 12),
     "heading":  (FONT_FAMILY, 15, "bold"),
-    "body":     (FONT_FAMILY, 11, ""),
+    "body":     (FONT_FAMILY_LIGHT, 11),
     "body_b":   (FONT_FAMILY, 11, "bold"),
-    "small":    (FONT_FAMILY, 9, ""),
+    "small":    (FONT_FAMILY, 9),
     "small_b":  (FONT_FAMILY, 9, "bold"),
-    "mono":     ("Consolas", 11, ""),
-    "mono_sm":  ("Consolas", 10, ""),
+    "mono":     ("Consolas", 11),
+    "mono_sm":  ("Consolas", 10),
     "big_num":  (FONT_FAMILY, 32, "bold"),
     "mid_num":  (FONT_FAMILY, 20, "bold"),
     "btn":      (FONT_FAMILY, 11, "bold"),
     "logo":     (FONT_FAMILY, 42, "bold"),
     "logo_sm":  (FONT_FAMILY, 18, "bold"),
     "badge":    (FONT_FAMILY, 9, "bold"),
-    "version":  (FONT_FAMILY, 8, ""),
+    "version":  (FONT_FAMILY, 8),
     "stat_lbl": (FONT_FAMILY, 10, "bold"),
     "stat_val": (FONT_FAMILY, 12, "bold"),
     "log_hdr":  (FONT_FAMILY, 11, "bold"),
@@ -264,46 +266,31 @@ _ICON_B64 = (
 )
 
 
-class HoverButton(tk.Frame):
-    """Modern flat button with hover effect."""
+class HoverButton(ctk.CTkButton):
+    """Modern button using CustomTkinter."""
     def __init__(self, parent, text="", command=None, bg=None, fg=None,
                  width=200, height=42, radius=8, font=None, **kw):
-        self._bg = bg or COLORS["accent"]
-        self._fg = fg or "#000000"
-        self._hover_bg = self._lighten(self._bg, 20)
+        self._bg_color = bg or COLORS["accent"]
+        self._fg_color = fg or "#000000"
+        self._hover_bg = self._lighten(self._bg_color, 20)
         self._font = font or FONTS["btn"]
-        self._command = command
         self._enabled = True
-        super().__init__(parent, bg=parent["bg"], **kw)
-
-        self._btn = tk.Label(self, text=text, bg=self._bg, fg=self._fg,
-                             font=self._font, cursor="hand2",
-                             padx=20, pady=10, anchor="center")
-        self._btn.pack(fill="x", ipadx=width//6, ipady=height//8)
-
-        self._btn.bind("<Enter>", self._on_enter)
-        self._btn.bind("<Leave>", self._on_leave)
-        self._btn.bind("<ButtonRelease-1>", lambda e: self._command() if self._command and self._enabled else None)
-
-    def _on_enter(self, e):
-        if self._enabled:
-            self._btn.config(bg=self._hover_bg)
-
-    def _on_leave(self, e):
-        if self._enabled:
-            self._btn.config(bg=self._bg)
-        else:
-            self._btn.config(bg=COLORS["bg_input"])
+        super().__init__(parent, text=text, command=command,
+                         fg_color=self._bg_color, text_color=self._fg_color,
+                         hover_color=self._hover_bg, font=self._font,
+                         width=width, height=height, corner_radius=radius)
 
     def set_text(self, text):
-        self._btn.config(text=text)
+        self.configure(text=text)
 
     def set_enabled(self, enabled):
         self._enabled = enabled
         if enabled:
-            self._btn.config(cursor="hand2", bg=self._bg, fg=self._fg)
+            self.configure(state="normal", fg_color=self._bg_color,
+                           text_color=self._fg_color)
         else:
-            self._btn.config(cursor="arrow", bg=COLORS["bg_input"], fg=COLORS["yellow"])
+            self.configure(state="disabled", fg_color=COLORS["bg_input"],
+                           text_color=COLORS["yellow"])
 
     @staticmethod
     def _lighten(hex_color, amount):
@@ -314,40 +301,115 @@ class HoverButton(tk.Frame):
         return f"#{r:02x}{g:02x}{b:02x}"
 
 
-class StyledEntry(tk.Frame):
-    """Entry with label and styling."""
-    def __init__(self, parent, label="", show="", bg_override=None, **kw):
+class GradientButton(tk.Canvas):
+    """Button with gradient background using Canvas."""
+    def __init__(self, parent, text="", command=None, color1="#00e5b0", color2="#00c8ff",
+                 fg="#000000", width=320, height=48, radius=12, font=None):
+        super().__init__(parent, width=width, height=height,
+                         bg=COLORS["bg_card"], highlightthickness=0, bd=0)
+        self._text = text
+        self._command = command
+        self._c1 = color1
+        self._c2 = color2
+        self._fg = fg
+        self._w = width
+        self._h = height
+        self._r = radius
+        self._font = font or FONTS["btn"]
+        self._enabled = True
+        self._draw()
+        self.bind("<Button-1>", self._on_click)
+        self.bind("<Enter>", lambda e: self.configure(cursor="hand2"))
+        self.bind("<Leave>", lambda e: self.configure(cursor=""))
+
+    def _hex_to_rgb(self, h):
+        h = h.lstrip('#')
+        return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+    def _draw(self):
+        self.delete("all")
+        w, h, r = self._w, self._h, self._r
+        r1, g1, b1 = self._hex_to_rgb(self._c1)
+        r2, g2, b2 = self._hex_to_rgb(self._c2)
+        # Draw gradient lines
+        for x in range(w):
+            t = x / max(w - 1, 1)
+            cr = int(r1 + (r2 - r1) * t)
+            cg = int(g1 + (g2 - g1) * t)
+            cb = int(b1 + (b2 - b1) * t)
+            color = f"#{cr:02x}{cg:02x}{cb:02x}"
+            self.create_line(x, 0, x, h, fill=color)
+        # Round corners by covering with bg-colored arcs
+        bg = COLORS["bg_card"]
+        self.create_arc(0, 0, r*2, r*2, start=90, extent=90, fill=bg, outline=bg)
+        self.create_arc(w-r*2, 0, w, r*2, start=0, extent=90, fill=bg, outline=bg)
+        self.create_arc(0, h-r*2, r*2, h, start=180, extent=90, fill=bg, outline=bg)
+        self.create_arc(w-r*2, h-r*2, w, h, start=270, extent=90, fill=bg, outline=bg)
+        # Text
+        self.create_text(w//2, h//2, text=self._text, fill=self._fg,
+                         font=self._font)
+
+    def _on_click(self, event=None):
+        if self._enabled and self._command:
+            self._command()
+
+    def set_text(self, text):
+        self._text = text
+        self._draw()
+
+    def set_enabled(self, enabled):
+        self._enabled = enabled
+
+
+class StyledEntry(ctk.CTkFrame):
+    """Entry with label using CustomTkinter."""
+    def __init__(self, parent, label="", show="", placeholder="", bg_override=None, **kw):
         card_bg = bg_override or COLORS["bg_card"]
-        super().__init__(parent, bg=card_bg)
+        super().__init__(parent, fg_color=card_bg)
         if label:
-            tk.Label(self, text=label, bg=card_bg, fg=COLORS["text_dim"],
-                     font=FONTS["small_b"], anchor="w").pack(fill="x", pady=(0,6))
-        self._var = tk.StringVar()
-        self.entry = tk.Entry(self, textvariable=self._var, bg=COLORS["bg_input"],
-                              fg=COLORS["text"], insertbackground=COLORS["accent"],
-                              font=FONTS["body"], relief="flat", bd=0,
-                              highlightthickness=1, highlightcolor=COLORS["accent"],
-                              highlightbackground=COLORS["border"],
-                              show=show)
-        self.entry.pack(fill="x", ipady=10, padx=1)
+            ctk.CTkLabel(self, text=label, text_color=COLORS["text_dim"],
+                         font=FONTS["small_b"], anchor="w").pack(fill="x", pady=(0,6))
+        entry_kwargs = dict(
+            fg_color=COLORS["bg_input"],
+            text_color=COLORS["text"],
+            border_color=COLORS["border"],
+            font=FONTS["body"], height=44,
+            corner_radius=8,
+        )
+        if placeholder:
+            entry_kwargs["placeholder_text"] = placeholder
+            entry_kwargs["placeholder_text_color"] = COLORS["text_muted"]
+        if show:
+            entry_kwargs["show"] = show
+        self.entry = ctk.CTkEntry(self, **entry_kwargs)
+        self.entry.pack(fill="x")
 
     def get(self):
-        return self._var.get().strip()
+        return self.entry.get().strip()
 
     def set(self, val):
-        self._var.set(val)
+        self.entry.delete(0, "end")
+        self.entry.insert(0, val)
 
 
-class StyledCombo(tk.Frame):
-    """Combobox with label."""
+class StyledCombo(ctk.CTkFrame):
+    """Combobox with label using CustomTkinter."""
     def __init__(self, parent, label="", values=None, default=""):
-        super().__init__(parent, bg=COLORS["bg_card"])
+        super().__init__(parent, fg_color=COLORS["bg_card"])
         if label:
-            tk.Label(self, text=label, bg=COLORS["bg_card"], fg=COLORS["text_dim"],
-                     font=FONTS["small_b"], anchor="w").pack(fill="x", pady=(0,6))
+            ctk.CTkLabel(self, text=label, text_color=COLORS["text_dim"],
+                         font=FONTS["small_b"], anchor="w").pack(fill="x", pady=(0,6))
         self._var = tk.StringVar(value=default)
-        self.combo = ttk.Combobox(self, textvariable=self._var, values=values or [],
-                                  state="readonly", font=FONTS["body"])
+        self.combo = ctk.CTkOptionMenu(self, variable=self._var,
+                                        values=values or [],
+                                        fg_color=COLORS["bg_input"],
+                                        button_color=COLORS["border"],
+                                        button_hover_color=COLORS["bg_hover"],
+                                        dropdown_fg_color=COLORS["bg_card"],
+                                        dropdown_hover_color=COLORS["bg_hover"],
+                                        text_color=COLORS["text"],
+                                        font=FONTS["body"],
+                                        corner_radius=8, height=36)
         self.combo.pack(fill="x")
 
     def get(self):
@@ -359,11 +421,13 @@ class StyledCombo(tk.Frame):
 # ============================================================
 class EscaleraApp:
     def __init__(self):
-        self.root = tk.Tk()
+        ctk.set_appearance_mode("dark")
+        ctk.set_default_color_theme("dark-blue")
+        self.root = ctk.CTk()
         self.root.title("ESCALERA")
         self.root.geometry("1000x680")
         self.root.minsize(860, 600)
-        self.root.configure(bg=COLORS["bg"])
+        self.root.configure(fg_color=COLORS["bg"])
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
         # Set window icon from embedded base64 (fully self-contained)
@@ -388,11 +452,8 @@ class EscaleraApp:
         self._session_history = []     # In-memory only — gone when app closes
         self._session_start_time = None
 
-        # Style ttk widgets
-        self._style_ttk()
-
         # Container
-        self.container = tk.Frame(self.root, bg=COLORS["bg"])
+        self.container = ctk.CTkFrame(self.root, fg_color=COLORS["bg"])
         self.container.pack(fill="both", expand=True)
 
         # Load proxy before showing login
@@ -400,21 +461,6 @@ class EscaleraApp:
 
         # Show update check screen, then proceed to login
         self._show_update_screen()
-
-    def _style_ttk(self):
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("TCombobox",
-                         fieldbackground=COLORS["bg_input"],
-                         background=COLORS["bg_input"],
-                         foreground=COLORS["text"],
-                         arrowcolor=COLORS["text_dim"],
-                         bordercolor=COLORS["border"],
-                         lightcolor=COLORS["bg_input"],
-                         darkcolor=COLORS["bg_input"])
-        style.map("TCombobox",
-                   fieldbackground=[("readonly", COLORS["bg_input"])],
-                   foreground=[("readonly", COLORS["text"])])
 
     def _clear(self):
         for w in self.container.winfo_children():
@@ -425,42 +471,43 @@ class EscaleraApp:
     def _show_update_screen(self):
         """Show update check splash before login."""
         self._clear()
-        frame = tk.Frame(self.container, bg=COLORS["bg"])
+        frame = ctk.CTkFrame(self.container, fg_color=COLORS["bg"])
         frame.place(relx=0.5, rely=0.5, anchor="center")
 
-        tk.Label(frame, text="ESCALERA", bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=FONTS["logo"]).pack(pady=(0,4))
-        tk.Label(frame, text="LIVE BACCARAT TABLE HUNTER", bg=COLORS["bg"],
-                 fg=COLORS["text_dim"], font=FONTS["subtitle"]).pack(pady=(0,28))
+        ctk.CTkLabel(frame, text="E S C A L E R A", fg_color=COLORS["bg"], text_color=COLORS["accent"],
+                 font=(FONT_FAMILY, 38, "bold")).pack(pady=(0,6))
+        ctk.CTkLabel(frame, text="L I V E   B A C C A R A T   T A B L E   H U N T E R",
+                 fg_color=COLORS["bg"],
+                 text_color=COLORS["text_dim"], font=(FONT_FAMILY, 9)).pack(pady=(0,28))
 
-        self._upd_card = tk.Frame(frame, bg=COLORS["bg_card"], padx=36, pady=28,
-                                   highlightbackground=COLORS["border"], highlightthickness=1)
+        self._upd_card = ctk.CTkFrame(frame, fg_color=COLORS["bg_card"],
+                                   border_color=COLORS["border"], border_width=1, corner_radius=16)
         self._upd_card.pack()
 
         # Spinner
-        self._upd_spinner_lbl = tk.Label(self._upd_card, text="⟳", bg=COLORS["bg_card"],
-                                          fg=COLORS["accent"], font=(FONT_FAMILY, 24, ""))
+        self._upd_spinner_lbl = ctk.CTkLabel(self._upd_card, text="⟳", fg_color=COLORS["bg_card"],
+                                          text_color=COLORS["accent"], font=(FONT_FAMILY, 24))
         self._upd_spinner_lbl.pack(pady=(0,12))
         self._spin_angle = 0
         self._animate_spinner()
 
-        self._upd_title = tk.Label(self._upd_card, text="Checking for updates...",
-                                    bg=COLORS["bg_card"], fg=COLORS["text"],
+        self._upd_title = ctk.CTkLabel(self._upd_card, text="Checking for updates...",
+                                    fg_color=COLORS["bg_card"], text_color=COLORS["text"],
                                     font=FONTS["body_b"])
         self._upd_title.pack(pady=(0,4))
 
-        self._upd_sub = tk.Label(self._upd_card, text=f"v{VERSION}",
-                                  bg=COLORS["bg_card"], fg=COLORS["text_dim"],
+        self._upd_sub = ctk.CTkLabel(self._upd_card, text=f"v{VERSION}",
+                                  fg_color=COLORS["bg_card"], text_color=COLORS["text_dim"],
                                   font=FONTS["small"])
         self._upd_sub.pack()
 
         # Progress bar (hidden initially)
-        self._upd_progress_frame = tk.Frame(self._upd_card, bg=COLORS["bg_card"])
+        self._upd_progress_frame = ctk.CTkFrame(self._upd_card, fg_color=COLORS["bg_card"])
         self._upd_progress_canvas = tk.Canvas(self._upd_progress_frame, height=6,
                                                bg=COLORS["bg_input"], highlightthickness=0)
         self._upd_progress_canvas.pack(fill="x", pady=(12,4))
-        self._upd_progress_text = tk.Label(self._upd_progress_frame, text="",
-                                            bg=COLORS["bg_card"], fg=COLORS["text_dim"],
+        self._upd_progress_text = ctk.CTkLabel(self._upd_progress_frame, text="",
+                                            fg_color=COLORS["bg_card"], text_color=COLORS["text_dim"],
                                             font=FONTS["small"])
         self._upd_progress_text.pack()
 
@@ -471,7 +518,7 @@ class EscaleraApp:
         """Simple text spinner animation."""
         chars = "⟳"
         try:
-            self._upd_spinner_lbl.config(text=chars)
+            self._upd_spinner_lbl.configure(text=chars)
             self._spin_angle = (self._spin_angle + 1) % 4
             self.root.after(200, self._animate_spinner)
         except tk.TclError:
@@ -527,8 +574,8 @@ class EscaleraApp:
 
     def _start_download(self, new_ver, url, total_size):
         """Show download progress and start downloading."""
-        self._upd_title.config(text=f"Updating to v{new_ver}...")
-        self._upd_sub.config(text=f"v{VERSION} → v{new_ver}")
+        self._upd_title.configure(text=f"Updating to v{new_ver}...")
+        self._upd_sub.configure(text=f"v{VERSION} → v{new_ver}")
         self._upd_progress_frame.pack(fill="x", pady=(8,0))
 
         threading.Thread(target=self._do_download,
@@ -568,7 +615,7 @@ class EscaleraApp:
                             fill_w = int(w * p / 100)
                             self._upd_progress_canvas.create_rectangle(
                                 0, 0, fill_w, 6, fill=COLORS["accent"], outline="")
-                            self._upd_progress_text.config(
+                            self._upd_progress_text.configure(
                                 text=f"Downloading... {m:.1f} MB ({p:.0f}%)")
                         except tk.TclError:
                             pass
@@ -593,8 +640,8 @@ class EscaleraApp:
 
                 # Show done and restart
                 def _done():
-                    self._upd_title.config(text=f"Updated to v{new_ver} ✓", fg=COLORS["accent"])
-                    self._upd_sub.config(text="Restarting...", fg=COLORS["yellow"])
+                    self._upd_title.configure(text=f"Updated to v{new_ver} ✓", text_color=COLORS["accent"])
+                    self._upd_sub.configure(text="Restarting...", text_color=COLORS["yellow"])
                     self._upd_progress_frame.pack_forget()
                     # Restart after 1.5s
                     self.root.after(1500, lambda: self._restart_app(exe_path))
@@ -625,9 +672,9 @@ class EscaleraApp:
     def _proceed_to_login(self, status_msg=""):
         """Done checking — show status briefly then go to login."""
         try:
-            self._upd_spinner_lbl.config(text="✓", fg=COLORS["accent"])
-            self._upd_title.config(text=status_msg or "Up to date", fg=COLORS["accent"])
-            self._upd_sub.config(text=f"v{VERSION} · Loading...")
+            self._upd_spinner_lbl.configure(text="✓", text_color=COLORS["accent"])
+            self._upd_title.configure(text=status_msg or "Up to date", text_color=COLORS["accent"])
+            self._upd_sub.configure(text=f"v{VERSION} · Loading...")
         except tk.TclError:
             pass
 
@@ -665,19 +712,20 @@ class EscaleraApp:
         is_valid = is_dev or (lic_info and lic_info.get("valid"))
         self._key_open = False
 
-        frame = tk.Frame(self.container, bg=COLORS["bg"])
+        frame = ctk.CTkFrame(self.container, fg_color=COLORS["bg"])
         frame.place(relx=0.5, rely=0.5, anchor="center")
 
-        # Logo
-        tk.Label(frame, text="ESCALERA", bg=COLORS["bg"], fg=COLORS["accent"],
-                 font=FONTS["logo"]).pack(pady=(0,4))
+        # Logo — spaced letters like mockup
+        ctk.CTkLabel(frame, text="E S C A L E R A", fg_color=COLORS["bg"], text_color=COLORS["accent"],
+                 font=(FONT_FAMILY, 38, "bold")).pack(pady=(0,6))
 
-        # Tagline
-        tk.Label(frame, text="LIVE BACCARAT TABLE HUNTER", bg=COLORS["bg"],
-                 fg=COLORS["text_dim"], font=FONTS["subtitle"]).pack(pady=(0,12))
+        # Tagline — spaced
+        ctk.CTkLabel(frame, text="L I V E   B A C C A R A T   T A B L E   H U N T E R",
+                 fg_color=COLORS["bg"],
+                 text_color=COLORS["text_dim"], font=(FONT_FAMILY, 9)).pack(pady=(0,12))
 
         # License badge with dot
-        badge_frame = tk.Frame(frame, bg=COLORS["bg"])
+        badge_frame = ctk.CTkFrame(frame, fg_color=COLORS["bg"])
         badge_frame.pack(pady=(0,28))
 
         badge_dot_canvas = tk.Canvas(badge_frame, width=8, height=8,
@@ -700,26 +748,28 @@ class EscaleraApp:
             badge_color = COLORS["red"]
 
         badge_dot_canvas.create_oval(1, 1, 7, 7, fill=badge_color, outline="")
-        self._badge_label = tk.Label(badge_frame, text=badge_text, bg=COLORS["bg"],
-                                      fg=badge_color, font=FONTS["badge"])
+        self._badge_label = ctk.CTkLabel(badge_frame, text=badge_text, fg_color=COLORS["bg"],
+                                      text_color=badge_color, font=FONTS["badge"])
         self._badge_label.pack(side="left")
 
         # Card
-        card = tk.Frame(frame, bg=COLORS["bg_card"], padx=36, pady=32,
-                        highlightbackground=COLORS["border"], highlightthickness=1)
-        card.pack()
+        card = ctk.CTkFrame(frame, fg_color=COLORS["bg_card"],
+                        border_color=COLORS["border"], border_width=1, corner_radius=16)
+        card.pack(padx=10, pady=5)
         self._login_card = card
 
         # ── Login fields (grayed out when not activated) ──
-        self._login_fields_frame = tk.Frame(card, bg=COLORS["bg_card"])
-        self._login_fields_frame.pack(fill="x")
+        self._login_fields_frame = ctk.CTkFrame(card, fg_color=COLORS["bg_card"])
+        self._login_fields_frame.pack(fill="x", padx=32, pady=(28,0))
 
         # Phone
-        self._phone_entry = StyledEntry(self._login_fields_frame, label="Phone Number")
+        self._phone_entry = StyledEntry(self._login_fields_frame, label="Phone Number",
+                                         placeholder="09xxxxxxxxx")
         self._phone_entry.pack(fill="x", pady=(0,14))
 
         # Password
-        self._pw_entry = StyledEntry(self._login_fields_frame, label="Password", show="●")
+        self._pw_entry = StyledEntry(self._login_fields_frame, label="Password", show="●",
+                                      placeholder="Enter password")
         self._pw_entry.pack(fill="x", pady=(0,2))
         self._pw_entry.entry.bind("<Return>", lambda e: self._do_login())
 
@@ -727,21 +777,22 @@ class EscaleraApp:
         self._pw_visible = False
         def _toggle_pw():
             self._pw_visible = not self._pw_visible
-            self._pw_entry.entry.config(show="" if self._pw_visible else "●")
-            pw_toggle.config(text="HIDE" if self._pw_visible else "SHOW")
-        pw_toggle = tk.Label(self._login_fields_frame, text="SHOW", bg=COLORS["bg_card"],
-                             fg=COLORS["accent2"], font=FONTS["small_b"],
-                             cursor="hand2")
+            self._pw_entry.entry.configure(show="" if self._pw_visible else "●")
+            pw_toggle.configure(text="HIDE" if self._pw_visible else "SHOW")
+        pw_toggle = ctk.CTkButton(self._login_fields_frame, text="SHOW",
+                             fg_color="transparent", text_color=COLORS["accent2"],
+                             hover_color=COLORS["bg_hover"], font=FONTS["small_b"],
+                             width=60, height=24, command=_toggle_pw)
         pw_toggle.pack(anchor="e", pady=(2,12))
-        pw_toggle.bind("<ButtonRelease-1>", lambda e: _toggle_pw())
 
         # ── License Key section (collapsible) ──
         if not is_dev:
-            key_sep = tk.Frame(card, bg=COLORS["border"], height=1)
+            key_sep = ctk.CTkFrame(card, fg_color=COLORS["border"], height=1)
             key_sep.pack(fill="x", pady=(0,12))
 
             # Toggle header
-            key_header = tk.Frame(card, bg=COLORS["bg_card"], cursor="hand2")
+            key_header = ctk.CTkFrame(card, fg_color=COLORS["bg_card"])
+            key_header.configure(cursor="hand2")
             key_header.pack(fill="x")
 
             if is_valid:
@@ -757,26 +808,26 @@ class EscaleraApp:
                     key_label_text = "⚠ ENTER LICENSE KEY"
                 key_label_color = COLORS["red"]
 
-            self._key_label = tk.Label(key_header, text=key_label_text,
-                                        bg=COLORS["bg_card"], fg=key_label_color,
+            self._key_label = ctk.CTkLabel(key_header, text=key_label_text,
+                                        fg_color=COLORS["bg_card"], text_color=key_label_color,
                                         font=FONTS["small_b"])
             self._key_label.pack(side="left")
 
-            self._key_arrow = tk.Label(key_header, text="▼", bg=COLORS["bg_card"],
-                                        fg=COLORS["text_dim"], font=FONTS["small"])
+            self._key_arrow = ctk.CTkLabel(key_header, text="▼", fg_color=COLORS["bg_card"],
+                                        text_color=COLORS["text_dim"], font=FONTS["small"])
             self._key_arrow.pack(side="right")
 
             # Key body (expandable)
-            self._key_body = tk.Frame(card, bg=COLORS["bg_card"])
+            self._key_body = ctk.CTkFrame(card, fg_color=COLORS["bg_card"])
             # Don't pack yet — controlled by toggle
 
             # Key input row
-            key_row = tk.Frame(self._key_body, bg=COLORS["bg_card"])
+            key_row = ctk.CTkFrame(self._key_body, fg_color=COLORS["bg_card"])
             key_row.pack(fill="x", pady=(10,8))
 
             self._key_entry = StyledEntry(key_row, label="")
             self._key_entry.pack(side="left", fill="x", expand=True, padx=(0,8))
-            self._key_entry.entry.config(font=("Consolas", 11, ""))
+            self._key_entry.entry.configure(font=("Consolas", 11))
             self._key_entry.entry.bind("<Return>", lambda e: self._activate_key())
 
             HoverButton(key_row, text="ACTIVATE", command=self._activate_key,
@@ -784,16 +835,16 @@ class EscaleraApp:
                         width=100, height=36, font=FONTS["small_b"]).pack(side="right")
 
             # Machine ID row
-            mid_row = tk.Frame(self._key_body, bg=COLORS["bg_card"])
+            mid_row = ctk.CTkFrame(self._key_body, fg_color=COLORS["bg_card"])
             mid_row.pack(fill="x", pady=(0,4))
-            tk.Label(mid_row, text="Machine ID:", bg=COLORS["bg_card"],
-                     fg=COLORS["text_dim"], font=FONTS["small"]).pack(side="left")
-            tk.Label(mid_row, text=mid, bg=COLORS["bg_card"],
-                     fg=COLORS["yellow"], font=("Consolas", 9, "")).pack(side="left", padx=(6,0))
+            ctk.CTkLabel(mid_row, text="Machine ID:", fg_color=COLORS["bg_card"],
+                     text_color=COLORS["text_dim"], font=FONTS["small"]).pack(side="left")
+            ctk.CTkLabel(mid_row, text=mid, fg_color=COLORS["bg_card"],
+                     text_color=COLORS["yellow"], font=("Consolas", 9)).pack(side="left", padx=(6,0))
 
             # Status label
-            self._key_status = tk.Label(self._key_body, text="", bg=COLORS["bg_card"],
-                                         fg=COLORS["text_dim"], font=FONTS["small"])
+            self._key_status = ctk.CTkLabel(self._key_body, text="", fg_color=COLORS["bg_card"],
+                                         text_color=COLORS["text_dim"], font=FONTS["small"])
             self._key_status.pack(anchor="w", pady=(4,0))
 
             # Bind toggle
@@ -804,14 +855,15 @@ class EscaleraApp:
             if not is_valid:
                 self._toggle_key_section()
 
-        # ── Login button ──
-        self._login_btn = HoverButton(card, text="LOGIN", command=self._do_login,
-                    bg=COLORS["accent"], fg="#000000",
-                    width=320, height=46)
-        self._login_btn.pack(pady=(16,0))
+        # ── Login button (gradient) ──
+        self._login_btn = GradientButton(card, text="L O G I N", command=self._do_login,
+                    color1="#00e5b0", color2="#00c8ff", fg="#000000",
+                    width=320, height=48, radius=12,
+                    font=(FONT_FAMILY, 13, "bold"))
+        self._login_btn.pack(pady=(16,0), padx=32)
 
-        self._login_status = tk.Label(card, text="", bg=COLORS["bg_card"],
-                                      fg=COLORS["text_dim"], font=FONTS["small"])
+        self._login_status = ctk.CTkLabel(card, text="", fg_color=COLORS["bg_card"],
+                                      text_color=COLORS["text_dim"], font=FONTS["small"])
         self._login_status.pack(pady=(12,0))
 
         # Gray out login if not activated
@@ -819,10 +871,10 @@ class EscaleraApp:
             self._set_login_enabled(False)
 
         # Footer row: proxy + version
-        footer = tk.Frame(frame, bg=COLORS["bg"])
+        footer = ctk.CTkFrame(frame, fg_color=COLORS["bg"])
         footer.pack(pady=(20,0))
 
-        proxy_frame = tk.Frame(footer, bg=COLORS["bg"])
+        proxy_frame = ctk.CTkFrame(footer, fg_color=COLORS["bg"])
         proxy_frame.pack(side="left", padx=(0,24))
 
         proxy_text = "Proxy: ON" if PROXY else "Proxy: OFF"
@@ -833,31 +885,31 @@ class EscaleraApp:
             pc.pack(side="left", padx=(0,5))
             pc.create_oval(1, 1, 7, 7, fill=COLORS["accent"], outline="")
 
-        tk.Label(proxy_frame, text=proxy_text, bg=COLORS["bg"],
-                 fg=proxy_fg, font=FONTS["small"]).pack(side="left")
+        ctk.CTkLabel(proxy_frame, text=proxy_text, fg_color=COLORS["bg"],
+                 text_color=proxy_fg, font=FONTS["small"]).pack(side="left")
 
-        tk.Label(footer, text=f"v{VERSION}", bg=COLORS["bg"],
-                 fg=COLORS["text_muted"], font=FONTS["version"]).pack(side="left")
+        ctk.CTkLabel(footer, text=f"v{VERSION}", fg_color=COLORS["bg"],
+                 text_color=COLORS["text_muted"], font=FONTS["version"]).pack(side="left")
 
-        tk.Label(footer, text="TG: @suspel", bg=COLORS["bg"],
-                 fg=COLORS["text_dim"], font=FONTS["small"]).pack(side="left", padx=(24,0))
+        ctk.CTkLabel(footer, text="TG: @suspel", fg_color=COLORS["bg"],
+                 text_color=COLORS["text_dim"], font=FONTS["small"]).pack(side="left", padx=(24,0))
 
     def _toggle_key_section(self):
         """Expand/collapse the license key section."""
         self._key_open = not self._key_open
         if self._key_open:
             self._key_body.pack(fill="x", before=self._login_btn)
-            self._key_arrow.config(text="▲")
+            self._key_arrow.configure(text="▲")
         else:
             self._key_body.pack_forget()
-            self._key_arrow.config(text="▼")
+            self._key_arrow.configure(text="▼")
 
     def _set_login_enabled(self, enabled):
         """Enable/disable login fields and button."""
         state = "normal" if enabled else "disabled"
         try:
-            self._phone_entry.entry.config(state=state)
-            self._pw_entry.entry.config(state=state)
+            self._phone_entry.entry.configure(state=state)
+            self._pw_entry.entry.configure(state=state)
             self._login_btn.set_enabled(enabled)
         except Exception:
             pass
@@ -869,7 +921,7 @@ class EscaleraApp:
             return
         key = _normalize_key(raw)
         mid = _get_machine_id()
-        self._key_status.config(text="Validating...", fg=COLORS["yellow"])
+        self._key_status.configure(text="Validating...", text_color=COLORS["yellow"])
         self.root.update()
 
         def _do():
@@ -881,8 +933,8 @@ class EscaleraApp:
     def _handle_activation(self, srv, key, mid):
         """Handle license activation result."""
         if srv is None:
-            self._key_status.config(text="Cannot reach license server. Try again.",
-                                    fg=COLORS["red"])
+            self._key_status.configure(text="Cannot reach license server. Try again.",
+                                    text_color=COLORS["red"])
             return
         if srv.get("valid"):
             ltype = srv.get("type", "license")
@@ -897,11 +949,11 @@ class EscaleraApp:
             # Update UI without reloading the whole screen
             info = _get_license_info()
             days = info.get("days_left", 30)
-            self._key_status.config(text=f"✓ License activated — Premium {days} days",
-                                    fg=COLORS["accent"])
-            self._badge_label.config(text=f"PREMIUM — {days} days left",
-                                     fg=COLORS["accent"])
-            self._key_label.config(text="LICENSE KEY", fg=COLORS["text_dim"])
+            self._key_status.configure(text=f"✓ License activated — Premium {days} days",
+                                    text_color=COLORS["accent"])
+            self._badge_label.configure(text=f"PREMIUM — {days} days left",
+                                     text_color=COLORS["accent"])
+            self._key_label.configure(text="LICENSE KEY", text_color=COLORS["text_dim"])
             self._set_login_enabled(True)
             # Auto-collapse key section after 1.5s
             self.root.after(1500, lambda: self._toggle_key_section() if self._key_open else None)
@@ -913,15 +965,15 @@ class EscaleraApp:
                 msg = "This license has expired."
             else:
                 msg = f"Invalid key ({err})"
-            self._key_status.config(text=msg, fg=COLORS["red"])
+            self._key_status.configure(text=msg, text_color=COLORS["red"])
 
     def _do_login(self):
         phone = self._phone_entry.get()
         pw = self._pw_entry.get()
         if not phone or not pw:
-            self._login_status.config(text="Phone and password required.", fg=COLORS["red"])
+            self._login_status.configure(text="Phone and password required.", text_color=COLORS["red"])
             return
-        self._login_status.config(text="Logging in...", fg=COLORS["yellow"])
+        self._login_status.configure(text="Logging in...", text_color=COLORS["yellow"])
         self.root.update()
 
         def _login_thread():
@@ -931,25 +983,25 @@ class EscaleraApp:
                 random.choices(string.ascii_lowercase + string.digits, k=16))
             keys = get_turnstile_keys(device_id)
             if not keys:
-                self.root.after(0, lambda: self._login_status.config(
-                    text="Failed to get captcha keys", fg=COLORS["red"]))
+                self.root.after(0, lambda: self._login_status.configure(
+                    text="Failed to get captcha keys", text_color=COLORS["red"]))
                 return
             result = login_password(phone, pw, device_id, keys)
             if result.get("_error"):
-                self.root.after(0, lambda: self._login_status.config(
-                    text=f"Login failed: {result['_error']}", fg=COLORS["red"]))
+                self.root.after(0, lambda: self._login_status.configure(
+                    text=f"Login failed: {result['_error']}", text_color=COLORS["red"]))
                 return
             if not result.get("token"):
-                self.root.after(0, lambda: self._login_status.config(
-                    text="Login failed: no token", fg=COLORS["red"]))
+                self.root.after(0, lambda: self._login_status.configure(
+                    text="Login failed: no token", text_color=COLORS["red"]))
                 return
             acct = {"phone": phone, "token": result["token"],
                     "suid": result.get("suid"), "device_id": device_id,
                     "password": pw}
             bal = get_balance(acct)
             if bal is None:
-                self.root.after(0, lambda: self._login_status.config(
-                    text="Cannot get balance after login", fg=COLORS["red"]))
+                self.root.after(0, lambda: self._login_status.configure(
+                    text="Cannot get balance after login", text_color=COLORS["red"]))
                 return
             self.acct = acct
             self.balance = bal
@@ -963,50 +1015,50 @@ class EscaleraApp:
         self._clear()
 
         # ── Top bar ──
-        topbar = tk.Frame(self.container, bg=COLORS["bg_card"], height=56)
+        topbar = ctk.CTkFrame(self.container, fg_color=COLORS["bg_card"], height=56)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
 
         # Logo left
-        tk.Label(topbar, text="ESCALERA", bg=COLORS["bg_card"],
-                 fg=COLORS["accent"], font=FONTS["logo_sm"]).pack(
+        ctk.CTkLabel(topbar, text="ESCALERA", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["accent"], font=FONTS["logo_sm"]).pack(
                      side="left", padx=(20, 0))
 
         # Separator line
-        tk.Frame(topbar, bg=COLORS["border"], width=1).pack(
+        ctk.CTkFrame(topbar, fg_color=COLORS["border"], width=1).pack(
             side="left", fill="y", padx=16, pady=12)
 
         # Right side — account info
-        right_top = tk.Frame(topbar, bg=COLORS["bg_card"])
+        right_top = ctk.CTkFrame(topbar, fg_color=COLORS["bg_card"])
         right_top.pack(side="right", padx=20)
 
-        self._bal_label = tk.Label(right_top, text=f"₱{self.balance:,.2f}",
-                                   bg=COLORS["bg_card"], fg=COLORS["accent"],
+        self._bal_label = ctk.CTkLabel(right_top, text=f"₱{self.balance:,.2f}",
+                                   fg_color=COLORS["bg_card"], text_color=COLORS["accent"],
                                    font=FONTS["mid_num"])
         self._bal_label.pack(side="right")
 
         self._start_bal = self.balance
-        tk.Label(right_top, text=f"Start: ₱{self._start_bal:,.2f}",
-                 bg=COLORS["bg_card"], fg=COLORS["text_dim"],
+        ctk.CTkLabel(right_top, text=f"Start: ₱{self._start_bal:,.2f}",
+                 fg_color=COLORS["bg_card"], text_color=COLORS["text_dim"],
                  font=FONTS["body"]).pack(side="right", padx=(0,16))
 
-        tk.Label(right_top, text=self.phone, bg=COLORS["bg_card"],
-                 fg=COLORS["text_dim"], font=("Consolas", 11, "")).pack(
+        ctk.CTkLabel(right_top, text=self.phone, fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text_dim"], font=("Consolas", 11)).pack(
                      side="right", padx=(0,16))
 
         # ── Main area ──
-        main = tk.Frame(self.container, bg=COLORS["bg"])
+        main = ctk.CTkFrame(self.container, fg_color=COLORS["bg"])
         main.pack(fill="both", expand=True, padx=16, pady=14)
 
         # Left — Settings panel
-        left = tk.Frame(main, bg=COLORS["bg_card"], padx=20, pady=18,
-                        highlightbackground=COLORS["border"], highlightthickness=1)
+        left = ctk.CTkFrame(main, fg_color=COLORS["bg_card"],
+                        border_color=COLORS["border"], border_width=1, corner_radius=12)
         left.pack(side="left", fill="y", padx=(0,12))
         left.configure(width=260)
         left.pack_propagate(False)
 
-        tk.Label(left, text="GAME SETTINGS", bg=COLORS["bg_card"],
-                 fg=COLORS["text_dim"], font=FONTS["log_hdr"]).pack(
+        ctk.CTkLabel(left, text="GAME SETTINGS", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text_dim"], font=FONTS["log_hdr"]).pack(
                      anchor="w", pady=(0,14))
 
         self._bet_entry = StyledEntry(left, label="Bet Amount (₱)")
@@ -1039,16 +1091,13 @@ class EscaleraApp:
                                         default="5 — Natural 8/9")
         self._strat_combo.pack(fill="x", pady=(0,16))
 
-        # Spacer
-        tk.Frame(left, bg=COLORS["bg_card"]).pack(fill="both", expand=True)
-
         # Buttons
         self._start_btn = HoverButton(left, text="▶  START HUNTING", command=self._start_game,
-                    bg=COLORS["accent"], fg="#000000", width=220, height=44)
+                    fg_color=COLORS["accent"], text_color="#000000", width=220, height=44)
         self._start_btn.pack(fill="x", pady=(0,8))
 
         self._stop_btn = HoverButton(left, text="■  STOP", command=self._stop_game,
-                    bg=COLORS["red"], fg="#ffffff", width=220, height=38)
+                    fg_color=COLORS["red"], text_color="#ffffff", width=220, height=38)
         self._stop_btn.pack(fill="x", pady=(0,8))
 
         HoverButton(left, text="DEPOSIT", command=self._show_deposit,
@@ -1056,18 +1105,18 @@ class EscaleraApp:
                     width=220, height=36).pack(fill="x")
 
         # ── Right — Live Log panel ──
-        right = tk.Frame(main, bg=COLORS["bg_card"],
-                         highlightbackground=COLORS["border"], highlightthickness=1)
+        right = ctk.CTkFrame(main, fg_color=COLORS["bg_card"],
+                         border_color=COLORS["border"], border_width=1, corner_radius=12)
         right.pack(side="left", fill="both", expand=True)
 
         # Stats bar
-        stats_bar = tk.Frame(right, bg=COLORS["bg_card"])
+        stats_bar = ctk.CTkFrame(right, fg_color=COLORS["bg_card"])
         stats_bar.pack(fill="x", padx=14, pady=(12,6))
 
-        tk.Label(stats_bar, text="LIVE LOG", bg=COLORS["bg_card"],
-                 fg=COLORS["text_dim"], font=FONTS["log_hdr"]).pack(side="left")
+        ctk.CTkLabel(stats_bar, text="LIVE LOG", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text_dim"], font=FONTS["log_hdr"]).pack(side="left")
 
-        self._stats_frame = tk.Frame(stats_bar, bg=COLORS["bg_card"])
+        self._stats_frame = ctk.CTkFrame(stats_bar, fg_color=COLORS["bg_card"])
         self._stats_frame.pack(side="right")
         self._stat_labels = {}
         for key, label, color in [
@@ -1077,18 +1126,18 @@ class EscaleraApp:
             ("ties", "T", COLORS["text_dim"]),
             ("net", "Net", COLORS["yellow"]),
         ]:
-            tk.Label(self._stats_frame, text=f"{label}:", bg=COLORS["bg_card"],
-                     fg=COLORS["text_dim"], font=FONTS["stat_lbl"]).pack(side="left", padx=(10,2))
-            lbl = tk.Label(self._stats_frame, text="0", bg=COLORS["bg_card"],
-                           fg=color, font=FONTS["stat_val"])
+            ctk.CTkLabel(self._stats_frame, text=f"{label}:", fg_color=COLORS["bg_card"],
+                     text_color=COLORS["text_dim"], font=FONTS["stat_lbl"]).pack(side="left", padx=(10,2))
+            lbl = ctk.CTkLabel(self._stats_frame, text="0", fg_color=COLORS["bg_card"],
+                           text_color=color, font=FONTS["stat_val"])
             lbl.pack(side="left")
             self._stat_labels[key] = lbl
 
         # Separator
-        tk.Frame(right, bg=COLORS["border"], height=1).pack(fill="x", padx=14)
+        ctk.CTkFrame(right, fg_color=COLORS["border"], height=1).pack(fill="x")
 
         # Log text area
-        log_frame = tk.Frame(right, bg=COLORS["bg_card"])
+        log_frame = ctk.CTkFrame(right, fg_color=COLORS["bg_card"])
         log_frame.pack(fill="both", expand=True, padx=14, pady=(6,4))
 
         self._log_text = tk.Text(log_frame, bg=COLORS["bg_input"], fg=COLORS["text"],
@@ -1114,7 +1163,7 @@ class EscaleraApp:
         self._log_text.tag_configure("tie_b", foreground=COLORS["tie"], font=("Consolas", 11, "bold"))
 
         # Scanning status bar (pinned bottom)
-        scan_frame = tk.Frame(right, bg=COLORS["bg_input"], height=28)
+        scan_frame = ctk.CTkFrame(right, fg_color=COLORS["bg_input"], height=28)
         scan_frame.pack(fill="x", padx=14, pady=(0,14))
         scan_frame.pack_propagate(False)
 
@@ -1126,40 +1175,41 @@ class EscaleraApp:
                                                           fill=COLORS["accent"], outline="")
         self._pulse_scan_dot()
 
-        self._scan_label = tk.Label(scan_frame, text="Ready",
-                                     bg=COLORS["bg_input"], fg=COLORS["text_dim"],
+        self._scan_label = ctk.CTkLabel(scan_frame, text="Ready",
+                                     fg_color=COLORS["bg_input"], text_color=COLORS["text_dim"],
                                      font=FONTS["mono_sm"], anchor="w")
         self._scan_label.pack(side="left", fill="x", padx=(0,8), pady=2)
 
         # ── Session Summary + History (hidden until game ends) ──
-        self._summary_frame = tk.Frame(right, bg=COLORS["bg_card"])
+        self._summary_frame = ctk.CTkFrame(right, fg_color=COLORS["bg_card"])
         # NOT packed yet — shown on game end
 
         # Tab bar
-        self._stab_bar = tk.Frame(self._summary_frame, bg=COLORS["bg_input"])
+        self._stab_bar = ctk.CTkFrame(self._summary_frame, fg_color=COLORS["bg_input"])
         self._stab_bar.pack(fill="x", padx=14, pady=(8,0))
 
-        self._stab_session = tk.Label(self._stab_bar, text="  SESSION  ",
-                                       bg=COLORS["bg_card"], fg=COLORS["accent"],
-                                       font=FONTS["small_b"], cursor="hand2",
-                                       padx=10, pady=5)
-        self._stab_session.pack(side="left", padx=(0,2))
+        self._stab_session = ctk.CTkButton(self._stab_bar, text="SESSION",
+                                       fg_color=COLORS["bg_card"], text_color=COLORS["accent"],
+                                       hover_color=COLORS["bg_hover"],
+                                       font=FONTS["small_b"], width=80, height=28,
+                                       corner_radius=6,
+                                       command=lambda: self._switch_summary_tab("session"))
+        self._stab_session.pack(side="left", padx=(2,2), pady=3)
 
-        self._stab_history = tk.Label(self._stab_bar, text="  HISTORY  ",
-                                       bg=COLORS["bg_input"], fg=COLORS["text_muted"],
-                                       font=FONTS["small_b"], cursor="hand2",
-                                       padx=10, pady=5)
-        self._stab_history.pack(side="left")
-
-        self._stab_session.bind("<ButtonRelease-1>", lambda e: self._switch_summary_tab("session"))
-        self._stab_history.bind("<ButtonRelease-1>", lambda e: self._switch_summary_tab("history"))
+        self._stab_history = ctk.CTkButton(self._stab_bar, text="HISTORY",
+                                       fg_color=COLORS["bg_input"], text_color=COLORS["text_muted"],
+                                       hover_color=COLORS["bg_hover"],
+                                       font=FONTS["small_b"], width=80, height=28,
+                                       corner_radius=6,
+                                       command=lambda: self._switch_summary_tab("history"))
+        self._stab_history.pack(side="left", padx=(0,2), pady=3)
 
         # Session content
-        self._session_panel = tk.Frame(self._summary_frame, bg=COLORS["bg_card"])
+        self._session_panel = ctk.CTkFrame(self._summary_frame, fg_color=COLORS["bg_card"])
         self._session_panel.pack(fill="x", padx=14, pady=(6,10))
 
         # History content
-        self._history_panel = tk.Frame(self._summary_frame, bg=COLORS["bg_card"])
+        self._history_panel = ctk.CTkFrame(self._summary_frame, fg_color=COLORS["bg_card"])
         # NOT packed — shown when history tab clicked
 
         self._log("ESCALERA ready. Configure settings and press START.", "green")
@@ -1223,7 +1273,7 @@ class EscaleraApp:
 
         self._start_btn.set_text("●  RUNNING")
         self._start_btn.set_enabled(False)
-        self._scan_label.config(text="Connecting...", fg=COLORS["yellow"])
+        self._scan_label.configure(text="Connecting...", text_color=COLORS["yellow"])
 
         # Hide summary section from previous session
         try:
@@ -1301,13 +1351,13 @@ class EscaleraApp:
         scan_match = re.search(r'scanning\s+(\d+)\s+tables\s+\((\d+)\s+with results\)', raw_line)
         if scan_match:
             total, live = scan_match.group(1), scan_match.group(2)
-            self._scan_label.config(text=f"scanning {total} tables ({live} with results)",
-                                     fg=COLORS["text_dim"])
+            self._scan_label.configure(text=f"scanning {total} tables ({live} with results)",
+                                     text_color=COLORS["text_dim"])
             bal_m = re.search(r'Bal\s+[₱P]([\d,]+(?:\.\d+)?)', raw_line)
             if bal_m and self.lobby:
                 try:
                     bal_val = float(bal_m.group(1).replace(',', ''))
-                    self._bal_label.config(text=f"₱{bal_val:,.2f}")
+                    self._bal_label.configure(text=f"₱{bal_val:,.2f}")
                 except: pass
             self._update_stats()
             action_match = re.search(r'(→ HUNT|✓ confirmed|WIN |LOSS |TIE |KWIN |KLOSS|KTIE)', raw_line)
@@ -1391,15 +1441,15 @@ class EscaleraApp:
         if not self.lobby:
             return
         rounds = self.lobby.wins + self.lobby.losses + self.lobby.ties
-        self._stat_labels["rounds"].config(text=str(rounds))
-        self._stat_labels["wins"].config(text=str(self.lobby.wins))
-        self._stat_labels["losses"].config(text=str(self.lobby.losses))
-        self._stat_labels["ties"].config(text=str(self.lobby.ties))
+        self._stat_labels["rounds"].configure(text=str(rounds))
+        self._stat_labels["wins"].configure(text=str(self.lobby.wins))
+        self._stat_labels["losses"].configure(text=str(self.lobby.losses))
+        self._stat_labels["ties"].configure(text=str(self.lobby.ties))
         net = self.lobby.net
         net_str = f"₱{net:+,.0f}"
         net_color = COLORS["accent"] if net >= 0 else COLORS["red"]
-        self._stat_labels["net"].config(text=net_str, fg=net_color)
-        self._bal_label.config(text=f"₱{self.lobby.balance:,.2f}")
+        self._stat_labels["net"].configure(text=net_str, text_color=net_color)
+        self._bal_label.configure(text=f"₱{self.lobby.balance:,.2f}")
 
     def _stop_game(self):
         if self.lobby and self.lobby.running and not getattr(self, '_stopping', False):
@@ -1407,7 +1457,7 @@ class EscaleraApp:
             self.lobby.stop_flag.set()
             self._stop_btn.set_enabled(False)
             self._log("Stopping... Please wait ~60 seconds for all active pending bets to settle.", "yellow")
-            self._scan_label.config(text="Stopping — waiting for pending bets...", fg=COLORS["yellow"])
+            self._scan_label.configure(text="Stopping — waiting for pending bets...", text_color=COLORS["yellow"])
 
     def _on_game_end(self):
         sys.stdout = sys.__stdout__
@@ -1417,7 +1467,7 @@ class EscaleraApp:
         t = self.lobby.ties if self.lobby else 0
         net = self.lobby.net if self.lobby else 0
         bal = self.lobby.balance if self.lobby else self.balance
-        self._bal_label.config(text=f"₱{bal:,.2f}")
+        self._bal_label.configure(text=f"₱{bal:,.2f}")
         self._log("─" * 40, "dim")
         self._log(f"Session ended  W:{w}  L:{l}  T:{t}  Net: ₱{net:+,.0f}  Balance: ₱{bal:,.2f}",
                   "green" if net >= 0 else "red")
@@ -1425,7 +1475,7 @@ class EscaleraApp:
         self._start_btn.set_text("▶  START HUNTING")
         self._start_btn.set_enabled(True)
         self._stop_btn.set_enabled(True)
-        self._scan_label.config(text="Stopped", fg=COLORS["text_dim"])
+        self._scan_label.configure(text="Stopped", text_color=COLORS["text_dim"])
 
         # Build session record and show summary
         duration_secs = time.time() - self._session_start_time if self._session_start_time else 0
@@ -1472,51 +1522,51 @@ class EscaleraApp:
         p = self._session_panel
 
         # Net profit row
-        profit_frame = tk.Frame(p, bg=COLORS["bg_card"])
+        profit_frame = ctk.CTkFrame(p, fg_color=COLORS["bg_card"])
         profit_frame.pack(fill="x", pady=(4,8))
-        tk.Label(profit_frame, text="NET PROFIT", bg=COLORS["bg_card"],
-                 fg=COLORS["text_muted"], font=FONTS["small_b"]).pack(anchor="w")
-        val_row = tk.Frame(profit_frame, bg=COLORS["bg_card"])
+        ctk.CTkLabel(profit_frame, text="NET PROFIT", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text_muted"], font=FONTS["small_b"]).pack(anchor="w")
+        val_row = ctk.CTkFrame(profit_frame, fg_color=COLORS["bg_card"])
         val_row.pack(anchor="w")
-        tk.Label(val_row, text=f"{sign}₱{abs(net):,.0f}", bg=COLORS["bg_card"],
-                 fg=net_color, font=FONTS["big_num"]).pack(side="left")
-        tk.Label(val_row, text=f" {pct_sign}{pct:.1f}%", bg=COLORS["bg_card"],
-                 fg=net_color, font=FONTS["body_b"]).pack(side="left", padx=(8,0))
+        ctk.CTkLabel(val_row, text=f"{sign}₱{abs(net):,.0f}", fg_color=COLORS["bg_card"],
+                 text_color=net_color, font=FONTS["big_num"]).pack(side="left")
+        ctk.CTkLabel(val_row, text=f" {pct_sign}{pct:.1f}%", fg_color=COLORS["bg_card"],
+                 text_color=net_color, font=FONTS["body_b"]).pack(side="left", padx=(8,0))
 
         # Balance row
-        bal_frame = tk.Frame(p, bg=COLORS["bg_input"], padx=12, pady=6)
+        bal_frame = ctk.CTkFrame(p, fg_color=COLORS["bg_input"])
         bal_frame.pack(fill="x", pady=(0,8))
-        tk.Label(bal_frame, text=f"Start: ₱{rec['start_bal']:,.0f}", bg=COLORS["bg_input"],
-                 fg=COLORS["text_dim"], font=FONTS["mono_sm"]).pack(side="left")
-        tk.Label(bal_frame, text="→", bg=COLORS["bg_input"],
-                 fg=COLORS["text_muted"], font=FONTS["body"]).pack(side="left", padx=10)
-        tk.Label(bal_frame, text=f"End: ₱{rec['end_bal']:,.0f}", bg=COLORS["bg_input"],
-                 fg=COLORS["text"], font=FONTS["mono_sm"]).pack(side="left")
+        ctk.CTkLabel(bal_frame, text=f"Start: ₱{rec['start_bal']:,.0f}", fg_color=COLORS["bg_input"],
+                 text_color=COLORS["text_dim"], font=FONTS["mono_sm"]).pack(side="left")
+        ctk.CTkLabel(bal_frame, text="→", fg_color=COLORS["bg_input"],
+                 text_color=COLORS["text_muted"], font=FONTS["body"]).pack(side="left", padx=10)
+        ctk.CTkLabel(bal_frame, text=f"End: ₱{rec['end_bal']:,.0f}", fg_color=COLORS["bg_input"],
+                 text_color=COLORS["text"], font=FONTS["mono_sm"]).pack(side="left")
 
         # Stats row (3 boxes)
-        stats_row = tk.Frame(p, bg=COLORS["bg_card"])
+        stats_row = ctk.CTkFrame(p, fg_color=COLORS["bg_card"])
         stats_row.pack(fill="x", pady=(0,8))
         for val, lbl, clr in [
             (total_bets, "BETS", COLORS["text"]),
             (rec["wins"], "WINS", COLORS["accent"]),
             (rec["losses"], "LOSSES", COLORS["red"]),
         ]:
-            box = tk.Frame(stats_row, bg=COLORS["bg_input"], padx=8, pady=4)
+            box = ctk.CTkFrame(stats_row, fg_color=COLORS["bg_input"])
             box.pack(side="left", fill="x", expand=True, padx=(0,4))
-            tk.Label(box, text=str(val), bg=COLORS["bg_input"],
-                     fg=clr, font=FONTS["mid_num"]).pack()
-            tk.Label(box, text=lbl, bg=COLORS["bg_input"],
-                     fg=COLORS["text_muted"], font=("Segoe UI", 8, "bold")).pack()
+            ctk.CTkLabel(box, text=str(val), fg_color=COLORS["bg_input"],
+                     text_color=clr, font=FONTS["mid_num"]).pack()
+            ctk.CTkLabel(box, text=lbl, fg_color=COLORS["bg_input"],
+                     text_color=COLORS["text_muted"], font=("Segoe UI", 8, "bold")).pack()
 
         # Win rate bar
-        wr_frame = tk.Frame(p, bg=COLORS["bg_card"])
+        wr_frame = ctk.CTkFrame(p, fg_color=COLORS["bg_card"])
         wr_frame.pack(fill="x", pady=(0,8))
-        wr_labels = tk.Frame(wr_frame, bg=COLORS["bg_card"])
+        wr_labels = ctk.CTkFrame(wr_frame, fg_color=COLORS["bg_card"])
         wr_labels.pack(fill="x")
-        tk.Label(wr_labels, text=f"Win rate: {wr:.1f}%", bg=COLORS["bg_card"],
-                 fg=COLORS["text_dim"], font=FONTS["small"]).pack(side="left")
-        tk.Label(wr_labels, text=f"{rec['wins']}W / {rec['losses']}L", bg=COLORS["bg_card"],
-                 fg=COLORS["text_dim"], font=FONTS["small"]).pack(side="right")
+        ctk.CTkLabel(wr_labels, text=f"Win rate: {wr:.1f}%", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text_dim"], font=FONTS["small"]).pack(side="left")
+        ctk.CTkLabel(wr_labels, text=f"{rec['wins']}W / {rec['losses']}L", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text_dim"], font=FONTS["small"]).pack(side="right")
 
         bar_canvas = tk.Canvas(wr_frame, height=8, bg=COLORS["bg_input"],
                                highlightthickness=0)
@@ -1528,7 +1578,7 @@ class EscaleraApp:
         bar_canvas.create_rectangle(win_w, 0, bw, 8, fill=COLORS["red"], outline="")
 
         # Info chips
-        chips_frame = tk.Frame(p, bg=COLORS["bg_card"])
+        chips_frame = ctk.CTkFrame(p, fg_color=COLORS["bg_card"])
         chips_frame.pack(fill="x", pady=(0,2))
         strat_short = rec["strategy"].split(" — ")[0] if " — " in rec["strategy"] else rec["strategy"]
         for txt in [
@@ -1536,8 +1586,8 @@ class EscaleraApp:
             f"Duration: {self._format_duration(rec['duration'])}",
             f"Tables: {rec['tables']}",
         ]:
-            chip = tk.Label(chips_frame, text=txt, bg=COLORS["bg_input"],
-                            fg=COLORS["text_dim"], font=FONTS["small"],
+            chip = ctk.CTkLabel(chips_frame, text=txt, fg_color=COLORS["bg_input"],
+                            text_color=COLORS["text_dim"], font=FONTS["small"],
                             padx=8, pady=3)
             chip.pack(side="left", padx=(0,6))
 
@@ -1548,13 +1598,13 @@ class EscaleraApp:
     def _switch_summary_tab(self, tab):
         """Switch between SESSION and HISTORY tabs."""
         if tab == "session":
-            self._stab_session.config(bg=COLORS["bg_card"], fg=COLORS["accent"])
-            self._stab_history.config(bg=COLORS["bg_input"], fg=COLORS["text_muted"])
+            self._stab_session.configure(fg_color=COLORS["bg_card"], text_color=COLORS["accent"])
+            self._stab_history.configure(fg_color=COLORS["bg_input"], text_color=COLORS["text_muted"])
             self._session_panel.pack(fill="x", padx=14, pady=(6,10))
             self._history_panel.pack_forget()
         else:
-            self._stab_session.config(bg=COLORS["bg_input"], fg=COLORS["text_muted"])
-            self._stab_history.config(bg=COLORS["bg_card"], fg=COLORS["accent"])
+            self._stab_session.configure(fg_color=COLORS["bg_input"], text_color=COLORS["text_muted"])
+            self._stab_history.configure(fg_color=COLORS["bg_card"], text_color=COLORS["accent"])
             self._session_panel.pack_forget()
             self._rebuild_history()
             self._history_panel.pack(fill="x", padx=14, pady=(6,10))
@@ -1565,48 +1615,48 @@ class EscaleraApp:
             w.destroy()
 
         if not self._session_history:
-            tk.Label(self._history_panel, text="No sessions yet", bg=COLORS["bg_card"],
-                     fg=COLORS["text_muted"], font=FONTS["small"]).pack(pady=10)
+            ctk.CTkLabel(self._history_panel, text="No sessions yet", fg_color=COLORS["bg_card"],
+                     text_color=COLORS["text_muted"], font=FONTS["small"]).pack(pady=10)
             return
 
         for rec in self._session_history[:20]:  # Keep last 20 visible
-            row = tk.Frame(self._history_panel, bg=COLORS["bg_input"], padx=10, pady=6)
+            row = ctk.CTkFrame(self._history_panel, fg_color=COLORS["bg_input"])
             row.pack(fill="x", pady=(0,4))
 
-            left = tk.Frame(row, bg=COLORS["bg_input"])
+            left = ctk.CTkFrame(row, fg_color=COLORS["bg_input"])
             left.pack(side="left", fill="x", expand=True)
-            tk.Label(left, text=rec["date"], bg=COLORS["bg_input"],
-                     fg=COLORS["text_dim"], font=FONTS["small"]).pack(anchor="w")
+            ctk.CTkLabel(left, text=rec["date"], fg_color=COLORS["bg_input"],
+                     text_color=COLORS["text_dim"], font=FONTS["small"]).pack(anchor="w")
             strat_short = rec["strategy"].split(" — ")[0] if " — " in rec["strategy"] else rec["strategy"]
-            tk.Label(left, text=f"{strat_short} · {self._format_duration(rec['duration'])}",
-                     bg=COLORS["bg_input"], fg=COLORS["text_muted"],
-                     font=("Segoe UI", 8, "")).pack(anchor="w")
+            ctk.CTkLabel(left, text=f"{strat_short} · {self._format_duration(rec['duration'])}",
+                     fg_color=COLORS["bg_input"], text_color=COLORS["text_muted"],
+                     font=("Segoe UI", 8)).pack(anchor="w")
 
-            right = tk.Frame(row, bg=COLORS["bg_input"])
+            right = ctk.CTkFrame(row, fg_color=COLORS["bg_input"])
             right.pack(side="right")
             net = rec["net"]
             is_pos = net >= 0
             sign = "+" if is_pos else ""
-            tk.Label(right, text=f"{sign}₱{abs(net):,.0f}", bg=COLORS["bg_input"],
-                     fg=COLORS["accent"] if is_pos else COLORS["red"],
+            ctk.CTkLabel(right, text=f"{sign}₱{abs(net):,.0f}", fg_color=COLORS["bg_input"],
+                     text_color=COLORS["accent"] if is_pos else COLORS["red"],
                      font=("Consolas", 12, "bold")).pack(anchor="e")
             total = rec["wins"] + rec["losses"]
             wr = (rec["wins"] / total * 100) if total > 0 else 0
-            tk.Label(right, text=f"{total} bets · {wr:.1f}% WR",
-                     bg=COLORS["bg_input"], fg=COLORS["text_muted"],
-                     font=("Segoe UI", 8, "")).pack(anchor="e")
+            ctk.CTkLabel(right, text=f"{total} bets · {wr:.1f}% WR",
+                     fg_color=COLORS["bg_input"], text_color=COLORS["text_muted"],
+                     font=("Segoe UI", 8)).pack(anchor="e")
 
     def _show_deposit(self):
         """Show deposit dialog."""
-        win = tk.Toplevel(self.root)
+        win = ctk.CTkToplevel(self.root)
         win.title("Deposit")
         win.geometry("380x360")
-        win.configure(bg=COLORS["bg_card"])
+        win.configure(fg_color=COLORS["bg_card"])
         win.transient(self.root)
         win.grab_set()
 
-        tk.Label(win, text="DEPOSIT", bg=COLORS["bg_card"],
-                 fg=COLORS["text"], font=FONTS["heading"]).pack(pady=(24,18))
+        ctk.CTkLabel(win, text="DEPOSIT", fg_color=COLORS["bg_card"],
+                 text_color=COLORS["text"], font=FONTS["heading"]).pack(pady=(24,18))
 
         channels = ["QRPH (QR)", "Maya", "GCash (QR)"]
         ch_combo = StyledCombo(win, label="Channel", values=channels, default="QRPH (QR)")
@@ -1615,8 +1665,8 @@ class EscaleraApp:
         amt_entry = StyledEntry(win, label="Amount (₱)")
         amt_entry.pack(fill="x", padx=32, pady=(0,20))
 
-        status_lbl = tk.Label(win, text="", bg=COLORS["bg_card"],
-                              fg=COLORS["text_dim"], font=FONTS["small"])
+        status_lbl = ctk.CTkLabel(win, text="", fg_color=COLORS["bg_card"],
+                              text_color=COLORS["text_dim"], font=FONTS["small"])
         status_lbl.pack(pady=(0,10))
 
         def _do_deposit():
@@ -1625,16 +1675,16 @@ class EscaleraApp:
             try:
                 amt = int(amt_entry.get())
             except ValueError:
-                status_lbl.config(text="Invalid amount", fg=COLORS["red"])
+                status_lbl.configure(text="Invalid amount", text_color=COLORS["red"])
                 return
-            status_lbl.config(text="Processing...", fg=COLORS["yellow"])
+            status_lbl.configure(text="Processing...", text_color=COLORS["yellow"])
             win.update()
 
             def _dep_thread():
                 pay_url, msg = deposit(self.acct, ck, amt)
                 def _update():
                     if pay_url:
-                        status_lbl.config(text="Opening payment link...", fg=COLORS["accent"])
+                        status_lbl.configure(text="Opening payment link...", text_color=COLORS["accent"])
                         try:
                             import webbrowser
                             webbrowser.open(pay_url)
@@ -1642,11 +1692,11 @@ class EscaleraApp:
                             pass
                         self._log(f"Deposit: {msg}", "green")
                     else:
-                        status_lbl.config(text=msg, fg=COLORS["red"])
+                        status_lbl.configure(text=msg, text_color=COLORS["red"])
                     bal = get_balance(self.acct)
                     if bal is not None:
                         self.balance = bal
-                        self._bal_label.config(text=f"₱{self.balance:,.2f}")
+                        self._bal_label.configure(text=f"₱{self.balance:,.2f}")
                 self.root.after(0, _update)
 
             threading.Thread(target=_dep_thread, daemon=True).start()
